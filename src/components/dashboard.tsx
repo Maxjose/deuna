@@ -182,7 +182,7 @@ export function Dashboard({
     setTrips(t.data);
     setSettings(s.data);
     setServiceOpen(service.data?.open===true);
-    setWalletRole(own?.role==='passenger' && s.data?.billing_mode!=='subscription');
+    setWalletRole(own?.role==='passenger' && (s.data?.billing_mode??'commission')==='commission');
     const debt=await client.rpc('my_balance');
     if(!debt.error&&debt.data)setBalance(debt.data as Balance);
   }, [client, userId]);
@@ -300,11 +300,13 @@ export function Dashboard({
         !["finished", "cancelled"].includes(t.status),
     );
   const subscription = (settings as Settings | null)?.billing_mode === "subscription";
-  const walletAvailable = settings !== null && !subscription;
+  // Lanzamiento gratis: sin plan ni comisión; el pasajero paga directo al conductor como en suscripción.
+  const freeMode = (settings as Settings | null)?.billing_mode === "free";
+  const walletAvailable = settings !== null && !subscription && !freeMode;
   useEffect(()=>{
     if(settings&&!walletAvailable&&profile?.role==='passenger'&&(accountSection==='wallet'||accountSection==='balance'))openSection('overview');
   },[settings,walletAvailable,profile?.role,accountSection]);
-  const { plan, reload: reloadPlan } = usePlan(role === "driver" && subscription);
+  const { plan, reload: reloadPlan } = usePlan(role === "driver" && (subscription || freeMode));
   useEffect(() => { if (page === "earnings" || page === "home") void reloadPlan(); }, [page, reloadPlan]);
   const planAlert = plan && ["expiring", "grace", "expired", "none"].includes(plan.status) ? planHeadline(plan) : null;
   useEffect(() => {
@@ -367,7 +369,7 @@ export function Dashboard({
       : [
           ["home", role === "driver" ? "Solicitudes" : "Inicio", ""],
           ["history", "Viajes", ""],
-          ...(role === "driver" ? [["earnings", subscription ? "Mi plan" : "Ganancias", ""] as [string, string, string]] : []),
+          ...(role === "driver" ? [["earnings", subscription || freeMode ? "Mi plan" : "Ganancias", ""] as [string, string, string]] : []),
           ["messages", "Mensajes", ""],
           ["account", "Cuenta", ""],
         ];
@@ -391,7 +393,7 @@ export function Dashboard({
   const pageTitle =
     page === "account"
       ? ({overview:"Tu espacio",info:"Tu información",security:"Seguridad",favorites:"Lugares favoritos",payout:"Mis cuentas",vehicle:"Mi vehículo",documents:"Documentos",support:"Ayuda y soporte",balance:"Mi saldo",wallet:"Mi saldo","payment-data":"Mis datos de pago móvil",preferences:"Configuración"}[accountSection] || "Tu espacio")
-      : ({history:"Viajes",earnings:subscription&&role==="driver"?"Mi plan":"Ganancias",payments:"Pagos",drivers:"Equipo",users:"Usuarios",settings:"Servicio",places:"Lugares",notifications:"Avisos",support:"Soporte",messages:"Mensajes"} as Record<string,string>)[page] ||
+      : ({history:"Viajes",earnings:(subscription||freeMode)&&role==="driver"?"Mi plan":"Ganancias",payments:"Pagos",drivers:"Equipo",users:"Usuarios",settings:"Servicio",places:"Lugares",notifications:"Avisos",support:"Soporte",messages:"Mensajes"} as Record<string,string>)[page] ||
         (role === "driver" ? "Solicitudes" : "Inicio");
   const ownTrips = trips.filter((t) => t.passenger_id === userId || t.driver_id === userId).length;
   const pageContext =
@@ -511,7 +513,7 @@ export function Dashboard({
         </div>}
         {!compact && t.zone && <p className="muted">{t.zone}</p>}
         {t.fare_cents != null && <p>{t.status === "cancelled" ? <del className="cancelled-fare" aria-label={`Precio cancelado: ${usd(t.fare_cents)}`}>{usd(t.fare_cents)}</del> : <strong>{usd(t.fare_cents)}</strong>}{!compact && <> · {((t.distance_meters || 0) / 1000).toFixed(2)} km</>}</p>}
-        {role === "passenger" && t.passenger_id === userId && (page === "home" || (page === "history" && t.status === "finished" && t.payment_method === "pago_movil" && t.billing_mode !== "subscription" && !t.payment_reference)) && (
+        {role === "passenger" && t.passenger_id === userId && (page === "home" || (page === "history" && t.status === "finished" && t.payment_method === "pago_movil" && t.billing_mode !== "subscription" && t.billing_mode !== "free" && !t.payment_reference)) && (
           <PassengerPayment trip={t} settings={settings} offline={offline} viewerId={userId} />
         )}
         {(role === "driver" && (page === "home" || t.driver_id === userId)) && <TripPaymentNote trip={t} viewer="driver" />}
@@ -536,7 +538,7 @@ export function Dashboard({
           page === "home" &&
           t.driver_id === userId &&
           ["assigned", "arrived", "ongoing"].includes(t.status) && (
-            <DriverNavigation advanceBlocked={t.status==='arrived'&&t.payment_method==='pago_movil'&&t.billing_mode!=='subscription'&&!t.payment_reference?'Esperando que el pasajero envíe la referencia del pago móvil para iniciar el viaje.':t.status==='arrived'&&t.payment_method==='binance'&&t.payment_status!=='verified'?'Esperando que el pasajero pague con Binance Pay para iniciar el viaje.':undefined} contact={<TripContactButton tripId={t.id} viewerId={userId}/>} origin={t.origin} destination={t.destination} status={t.status} busy={busy||offline} onOpenChat={()=>navigate('messages')} onAdvance={()=>void act('advance',{id:t.id})}><DriverSharingStatus state={sharing.state} background={sharing.background} /><TripCancellation pending={!!t.cancel_requested} passenger={false} busy={busy||offline} onAction={(action,approved,reason)=>act(action,{id:t.id,approved,reason})}/></DriverNavigation>
+            <DriverNavigation advanceBlocked={t.status==='arrived'&&t.payment_method==='pago_movil'&&t.billing_mode!=='subscription'&&t.billing_mode!=='free'&&!t.payment_reference?'Esperando que el pasajero envíe la referencia del pago móvil para iniciar el viaje.':t.status==='arrived'&&t.payment_method==='binance'&&t.payment_status!=='verified'?'Esperando que el pasajero pague con Binance Pay para iniciar el viaje.':undefined} contact={<TripContactButton tripId={t.id} viewerId={userId}/>} origin={t.origin} destination={t.destination} status={t.status} busy={busy||offline} onOpenChat={()=>navigate('messages')} onAdvance={()=>void act('advance',{id:t.id})}><DriverSharingStatus state={sharing.state} background={sharing.background} /><TripCancellation pending={!!t.cancel_requested} passenger={false} busy={busy||offline} onAction={(action,approved,reason)=>act(action,{id:t.id,approved,reason})}/></DriverNavigation>
           )}
         {role === "passenger" &&
           t.cancel_requested && <TripCancellation pending passenger busy={busy||offline} onAction={(action,approved,reason)=>act(action,{id:t.id,approved,reason})}/>}
@@ -683,7 +685,7 @@ export function Dashboard({
             </div>
           ) : profile.suspended ? (
             <article className="trip-card"><h2>Cuenta suspendida</h2><p>Tu cuenta no puede realizar operaciones. Contacta con la administración para revisar su estado.</p><button className="secondary" onClick={openSignOut}>Cerrar sesión</button></article>
-          ) : page === "earnings" && role === "driver" && subscription ? (
+          ) : page === "earnings" && role === "driver" && (subscription || freeMode) ? (
             <DriverPlan plan={plan} onChanged={() => void reloadPlan()} driverName={displayName} email={email} />
           ) : page === "earnings" && role === "driver" ? (
             <DriverEarnings refresh={trips} noCommission={!!(settings as FareConfig | null)?.commission_promo && (settings as FareConfig | null)?.commission_enabled === false} onOpenPayout={() => { openSection("payout"); window.scrollTo({ top: 0, behavior: "instant" }); }} />
@@ -761,7 +763,7 @@ export function Dashboard({
             <div className="service-panel" role="tabpanel" key={settingsSection}>
             {settingsSection==="payment"&&<div className="settings-grid"><PaymentSettingsForm settings={settings} busy={busy || offline} onSaved={(text) => { setMessage(text); void load(); }} /><PaymentMethodsSettings settings={settings} onSaved={text=>{setMessage(text);void load();}} /><WalletSettings enabled={!!(settings as {wallet_topup_enabled?:boolean}).wallet_topup_enabled} onSaved={text=>{setMessage(text);void load();}} /><TestTripsSettings enabled={settings.test_trips_enabled===true} onSaved={text=>{setMessage(text);void load();}} /></div>}
             {settingsSection==="fares"&&<FareSettings settings={settings} busy={busy || offline} onSave={payload => void act('fares', payload)} onSaved={text=>{setMessage(text);void load();}} />}
-            {settingsSection==="commission"&&<div className="settings-grid"><SubscriptionSettings key={String(settings.billing_mode)} settings={settings} busy={busy || offline} onSaved={text=>{setMessage(text);void load();}} />{subscription?<PlanPayments refresh={trips} />:<CommissionSettings settings={settings} busy={busy || offline} />}</div>}
+            {settingsSection==="commission"&&<div className="settings-grid"><SubscriptionSettings key={String(settings.billing_mode)} settings={settings} busy={busy || offline} onSaved={text=>{setMessage(text);void load();}} />{subscription?<PlanPayments refresh={trips} />:freeMode?null:<CommissionSettings settings={settings} busy={busy || offline} />}</div>}
             {settingsSection==="drivers"&&<div className="settings-grid"><AvailabilitySettings /><CancelLimitSettings settings={settings as {driver_cancel_limit?:number;driver_cancel_hours?:number;passenger_cancel_limit?:number;passenger_cancel_hours?:number}} onSaved={text=>{setMessage(text);void load();}} /></div>}
             {settingsSection==="hours"&&<form
               className="trip-card"
@@ -841,6 +843,11 @@ export function Dashboard({
               {role === "driver" && page === "home" && !driverActive && (
                 <>
                   <DriverDocumentNotice onOpen={()=>openSection("documents")}/>
+                  {freeMode && profile.approved && <div className="payout-alert plan-alert is-free" role="status">
+                    <span className="payout-alert-icon" aria-hidden="true"><AppIcon name="check" /></span>
+                    <span><strong>Lanzamiento gratis</strong><small>Por ahora no pagas plan ni comisión: todo lo que cobras es tuyo.</small></span>
+                    <button type="button" className="payout-alert-go" aria-label="Ver cómo funciona" onClick={() => navigate("earnings")}><AppIcon name="arrow" /></button>
+                  </div>}
                   {planAlert && profile.approved && <div className={"payout-alert plan-alert is-" + planAlert.tone} role="status">
                     <span className="payout-alert-icon" aria-hidden="true"><AppIcon name="wallet" /></span>
                     <span><strong>{planAlert.title}</strong><small>{planAlert.text}</small></span>

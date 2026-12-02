@@ -3148,3 +3148,10 @@ body:has(.admin-shell[data-admin-theme='dark']) { background: #0e1722; }
   .cards.people-list .team-person > button { grid-column: 3; grid-row: 1 / span 3; }
   .cards.people-list .presence-dot { grid-row: 1; }
 }
+/* Lanzamiento gratis */
+.plan-alert.is-free { border-color: #c9eaa8; background: #f2fbe9; }
+.plan-alert.is-free .payout-alert-icon { background: #dcf3c4; color: #2f6d0c; }
+.plan-alert.is-free small { color: #3c5a22; }
+.free-launch-info h2 { margin: 0 0 8px; font-size: 16px; }
+.free-launch-info ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.free-launch-info strong { color: var(--ink); }

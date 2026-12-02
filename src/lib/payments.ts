@@ -10,7 +10,7 @@ export type PaymentSettings = {
   binance_pay_id?: string | null;
   binance_pay_link?: string | null;
   wallet_topup_enabled?: boolean;
-  billing_mode?: 'commission' | 'subscription';
+  billing_mode?: 'commission' | 'subscription' | 'free';
   test_trips_enabled?: boolean;
   moto_enabled?: boolean;
   car_enabled?: boolean;

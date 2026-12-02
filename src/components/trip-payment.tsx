@@ -103,7 +103,7 @@ export function PassengerPayment({ trip, settings, offline, viewerId }: { trip: 
     return <div className="payment-panel is-cash"><AppIcon name="check" /><p><strong>Viaje de prueba</strong><span>No se cobra. Queda registrado como prueba.</span></p></div>;
   }
   if (trip.payment_method === "binance") return <BinancePayment trip={trip} settings={settings} offline={offline} />;
-  if (trip.payment_method === "pago_movil" && trip.billing_mode === "subscription") return viewerId ? <DirectPagoMovil trip={trip} viewerId={viewerId} /> : null;
+  if (trip.payment_method === "pago_movil" && (trip.billing_mode === "subscription" || trip.billing_mode === "free")) return viewerId ? <DirectPagoMovil trip={trip} viewerId={viewerId} /> : null;
   if (trip.payment_method === "wallet") {
     if (trip.fare_cents == null || !["searching", "assigned", "arrived", "ongoing"].includes(trip.status)) return null;
     return (
@@ -249,7 +249,7 @@ export function TripPaymentNote({ trip, viewer }: { trip: PaymentTrip; viewer: "
       </p>
     );
   }
-  if (trip.payment_method === "pago_movil" && trip.billing_mode === "subscription") {
+  if (trip.payment_method === "pago_movil" && (trip.billing_mode === "subscription" || trip.billing_mode === "free")) {
     const amount = bsAmount(trip.fare_cents, trip.exchange_rate);
     return (
       <p className="payment-note is-pago-movil">

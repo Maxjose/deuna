@@ -40,7 +40,7 @@ export function RideRequest({
 }) {
   const [method, setMethod] = useState<PaymentMethod>("cash");
   // Modo suscripción: el pasajero paga directo al conductor (efectivo o pago móvil a sus cuentas). Sin saldo ni Binance.
-  const direct = payment?.billing_mode === "subscription";
+  const direct = payment?.billing_mode === "subscription" || payment?.billing_mode === "free";
   const rate = rateValue(payment?.exchange_rate);
   const testTrips = payment?.test_trips_enabled === true;
   const pagoMovil = direct ? payment?.pago_movil_enabled !== false && rate != null : pagoMovilReady(payment), binance = !direct && binanceReady(payment);

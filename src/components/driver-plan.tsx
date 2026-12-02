@@ -10,7 +10,7 @@ import { CopyRow } from "./trip-payment";
 import { TxField, verifyBinance } from "./binance-payment";
 
 export type PlanState = {
-  mode: string; status: "not_applicable" | "none" | "active" | "expiring" | "grace" | "expired"; paid_until: string | null; grace_until: string | null;
+  mode: string; free_until?: string | null; status: "not_applicable" | "none" | "active" | "expiring" | "grace" | "expired"; paid_until: string | null; grace_until: string | null;
   trial_used: boolean; trial_enabled: boolean; trial_days: number; week_cents: number; month_cents: number; auto: boolean; whatsapp: string;
   exchange_rate: number | string | null; pago_movil: { bank: string | null; phone: string | null; id: string | null };
   binance: { pay_id: string | null; link: string | null } | null;
@@ -59,6 +59,7 @@ export function DriverPlan({ plan, onChanged, driverName, email }: { plan: PlanS
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [ok, setOk] = useState("");
   const renewSheet = useRef<HTMLDialogElement>(null), historySheet = useRef<HTMLDialogElement>(null);
   if (!plan) return <div className="skeleton-group" role="status" aria-label="Cargando tu plan"><div className="skeleton" /><div className="skeleton" /></div>;
+  if (plan.mode === "free") return <FreeLaunch until={plan.free_until ?? null} />;
   const head = planHeadline(plan), cents = choice === "week" ? plan.week_cents : plan.month_cents;
   const rate = plan.exchange_rate != null ? Number(plan.exchange_rate) : null, amountBs = rate ? Math.round(cents * rate) / 100 : null;
   const pending = plan.payments.find(p => p.status === "checking" || p.status === "review");
@@ -166,5 +167,30 @@ export function DriverPlan({ plan, onChanged, driverName, email }: { plan: PlanS
           </article>)}
       </div>
     </dialog>
+  </div>;
+}
+
+/** Modo «Lanzamiento gratis»: explica al conductor que trabaja sin plan ni comisión durante el periodo. */
+export function FreeLaunch({ until }: { until: string | null }) {
+  const end = until ? new Date(`${until}T12:00:00`).toLocaleDateString("es-VE", { day: "numeric", month: "long", year: "numeric" }) : null;
+  return <div className="account-stack driver-plan">
+    <article className="plan-card is-ok free-launch">
+      <span className="plan-card-icon" aria-hidden="true"><AppIcon name="check" /></span>
+      <span className="plan-card-text">
+        <small>LANZAMIENTO GRATIS</small>
+        <strong>{end ? `Sin costo hasta el ${end}` : "Sin costo por ahora"}</strong>
+        <span>De1na está en su periodo de lanzamiento: puedes conectarte y aceptar viajes sin pagar plan ni comisión.</span>
+      </span>
+      <b className="plan-card-chip">Activo</b>
+    </article>
+    <article className="trip-card free-launch-info">
+      <h2>¿Cómo funciona?</h2>
+      <ul>
+        <li><strong>Todo lo que cobras es tuyo.</strong> De1na no descuenta comisión ni cobra plan mientras dure el lanzamiento.</li>
+        <li><strong>El pasajero te paga directo</strong> en efectivo o por pago móvil a las cuentas que registraste en «Mis cuentas». Confirma que recibiste el pago antes de terminar el viaje.</li>
+        <li><strong>Solo necesitas estar aprobado</strong> por la administración, con tu vehículo, documentos y cuentas al día.</li>
+        <li><strong>Cuando termine el periodo</strong> te avisaremos con tiempo cómo seguirá funcionando el cobro.</li>
+      </ul>
+    </article>
   </div>;
 }

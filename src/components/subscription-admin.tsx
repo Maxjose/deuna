@@ -5,7 +5,7 @@ import { usd } from "@/lib/fare";
 import { bankName, bs, formatPhone } from "@/lib/payments";
 import type { PlanState } from "./driver-plan";
 
-type Settings = { billing_mode?: string; sub_week_cents?: number; sub_month_cents?: number; sub_car_week_cents?: number; sub_car_month_cents?: number; car_enabled?: boolean; sub_trial_enabled?: boolean; sub_trial_days?: number; sub_grace_hours?: number; sub_auto_activation?: boolean; sub_whatsapp?: string };
+type Settings = { billing_mode?: string; free_until?: string | null; sub_week_cents?: number; sub_month_cents?: number; sub_car_week_cents?: number; sub_car_month_cents?: number; car_enabled?: boolean; sub_trial_enabled?: boolean; sub_trial_days?: number; sub_grace_hours?: number; sub_auto_activation?: boolean; sub_whatsapp?: string };
 export type PlanOverview = {
   drivers: Record<string, { status: PlanState["status"]; paid_until: string | null; duplicate: boolean }>;
   pending: { id: string; driver_id: string; name: string; plan: string; days: number; amount_cents: number; amount_bs: number | null; method: string; reference: string | null; bank: string | null; phone: string | null; note: string | null; created_at: string }[];
@@ -33,13 +33,14 @@ export function usePlanOverview(enabled: boolean, refresh?: unknown) {
 /** Administración: modelo de cobro (comisión o suscripción) y reglas de los planes. */
 export function SubscriptionSettings({ settings, busy, onSaved }: { settings: Settings; busy: boolean; onSaved: (text: string) => void }) {
   const client = useMemo(() => browserClient(), []);
-  const [mode, setMode] = useState(settings.billing_mode === "subscription" ? "subscription" : "commission");
+  const [mode, setMode] = useState(settings.billing_mode === "subscription" || settings.billing_mode === "free" ? settings.billing_mode : "commission");
+  const [freeUntil, setFreeUntil] = useState(settings.free_until ?? "");
   const [trial, setTrial] = useState(settings.sub_trial_enabled !== false), [auto, setAuto] = useState(settings.sub_auto_activation !== false);
   const [saving, setSaving] = useState(false), [err, setErr] = useState("");
   return <form className="trip-card commission-settings" onSubmit={async e => {
     e.preventDefault(); const f = new FormData(e.currentTarget);
     const money = (k: string) => Math.round(Number(String(f.get(k)).replace(",", ".")) * 100);
-    const payload = { billing_mode: mode, week_cents: money("week"), month_cents: money("month"), trial_enabled: trial, trial_days: Number(f.get("trial_days")),
+    const payload = { billing_mode: mode, free_until: freeUntil, week_cents: money("week"), month_cents: money("month"), trial_enabled: trial, trial_days: Number(f.get("trial_days")),
       grace_hours: Number(f.get("grace")), auto_activation: auto, whatsapp: String(f.get("whatsapp")) };
     if (!(payload.week_cents > 0 && payload.month_cents > 0)) { setErr("Escribe precios mayores que cero."); return; }
     const car = { sub_car_week_cents: money("car_week"), sub_car_month_cents: money("car_month") };
@@ -49,14 +50,16 @@ export function SubscriptionSettings({ settings, busy, onSaved }: { settings: Se
     if (!error) ({ error } = await client.rpc("admin_vehicle_settings", { payload: car }));
     setSaving(false);
     if (error) setErr(error.message === "WhatsApp inválido" ? "Escribe el WhatsApp con 11 dígitos, por ejemplo 0412 6655273." : "No se pudo guardar. Revisa los valores.");
-    else onSaved(mode === "subscription" ? "Modelo de suscripción guardado." : "Modelo de comisión guardado.");
+    else onSaved(mode === "subscription" ? "Modelo de suscripción guardado." : mode === "free" ? "Lanzamiento gratis activado." : "Modelo de comisión guardado.");
   }}>
     <h2>Modelo de cobro</h2>
     <div className="service-tabs" role="radiogroup" aria-label="Modelo de cobro">
       <button type="button" role="radio" aria-checked={mode === "commission"} className={mode === "commission" ? "is-active" : ""} onClick={() => setMode("commission")} disabled={saving || busy}>Comisión</button>
       <button type="button" role="radio" aria-checked={mode === "subscription"} className={mode === "subscription" ? "is-active" : ""} onClick={() => setMode("subscription")} disabled={saving || busy}>Suscripción</button>
+      <button type="button" role="radio" aria-checked={mode === "free"} className={mode === "free" ? "is-active" : ""} onClick={() => setMode("free")} disabled={saving || busy}>Lanzamiento gratis</button>
     </div>
-    <p className="muted">{mode === "commission" ? "De1na cobra los viajes y se queda un porcentaje. Los conductores ven sus ganancias y cobros." : "Los conductores pagan un plan prepagado. Los pasajeros pagan directo al conductor en efectivo o pago móvil; Binance y saldo se ocultan."}</p>
+    <p className="muted">{mode === "free" ? "Periodo sin costo: todo conductor aprobado puede trabajar sin plan ni comisión. Los pasajeros pagan directo al conductor en efectivo o pago móvil; Binance y saldo se ocultan. Los conductores ven el aviso en «Mi plan» e Inicio." : mode === "commission" ? "De1na cobra los viajes y se queda un porcentaje. Los conductores ven sus ganancias y cobros." : "Los conductores pagan un plan prepagado. Los pasajeros pagan directo al conductor en efectivo o pago móvil; Binance y saldo se ocultan."}</p>
+    {mode === "free" && <label>Termina el (opcional)<input type="date" value={freeUntil} onChange={e => setFreeUntil(e.target.value)} disabled={saving || busy} /><small className="muted">Solo informativo para el conductor; al terminar cambia el modelo manualmente.</small></label>}
     <fieldset className={"commission-fields" + (mode === "subscription" ? "" : " is-off")} disabled={saving || busy}>
       <legend className="sr-only">Planes</legend>
       <div className="settings-pair">
