@@ -843,11 +843,6 @@ export function Dashboard({
               {role === "driver" && page === "home" && !driverActive && (
                 <>
                   <DriverDocumentNotice onOpen={()=>openSection("documents")}/>
-                  {freeMode && profile.approved && <div className="payout-alert plan-alert is-free" role="status">
-                    <span className="payout-alert-icon" aria-hidden="true"><AppIcon name="check" /></span>
-                    <span><strong>Lanzamiento gratis</strong><small>Por ahora no pagas plan ni comisión: todo lo que cobras es tuyo.</small></span>
-                    <button type="button" className="payout-alert-go" aria-label="Ver cómo funciona" onClick={() => navigate("earnings")}><AppIcon name="arrow" /></button>
-                  </div>}
                   {planAlert && profile.approved && <div className={"payout-alert plan-alert is-" + planAlert.tone} role="status">
                     <span className="payout-alert-icon" aria-hidden="true"><AppIcon name="wallet" /></span>
                     <span><strong>{planAlert.title}</strong><small>{planAlert.text}</small></span>
