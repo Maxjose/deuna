@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { browserClient } from "@/lib/supabase/client";
 import { usePasskeys } from "@/lib/use-passkeys";
 import { AppIcon } from "./app-icon";
@@ -8,12 +7,13 @@ import { Toast, useNotice } from "./toast";
 export function PasskeyLogin({
   disabled,
   onBusyChange,
+  onAuthenticated,
 }: {
   disabled: boolean;
+  onAuthenticated: () => void;
   onBusyChange: (busy: boolean) => void;
 }) {
-  const { state } = usePasskeys(),
-    router = useRouter();
+  const { state } = usePasskeys();
   const [busy, setBusy] = useState(false);
   const { message, notify: setMessage } = useNotice("passkey-login");
   const controller = useRef<AbortController | null>(null);
@@ -35,8 +35,7 @@ export function PasskeyLogin({
         );
         return;
       }
-      router.replace("/dashboard");
-      router.refresh();
+      onAuthenticated();
     } catch {
       setMessage(
         "No pudimos entrar. Usa tu contraseña.",

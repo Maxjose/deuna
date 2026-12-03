@@ -1,0 +1,23 @@
+.auth-form .auth-register {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  min-height: 46px;
+  margin: 14px 0;
+  border: 1px solid #afcb8f;
+  border-radius: 12px;
+  background: #f1f7e9;
+  color: var(--ink);
+  font: inherit;
+}
+.auth-register strong { text-decoration: underline; text-underline-offset: 3px; }
+.auth-password-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.auth-password-heading label { margin: 0; }
+.auth-password-heading button { color: #405c31; background: transparent; border: 0; padding: 5px 0; text-decoration: underline; text-underline-offset: 3px; font: inherit; font-size: 13px; }
+.auth-form input:disabled { background: #e8ecef; color: #586473; opacity: .8; }
+.auth-form .auth-actions .primary[aria-busy="true"] { display: inline-flex; align-items: center; justify-content: center; gap: 9px; cursor: progress; }
+.auth-form .auth-submit-spinner { display: inline-block; width: 20px; height: 20px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .auth-form .auth-submit-spinner { animation: none; } }

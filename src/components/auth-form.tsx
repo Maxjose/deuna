@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import "./auth-access.css";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { browserClient } from "@/lib/supabase/client";
 import { sendRecoveryEmail } from "@/lib/supabase/recovery";
@@ -14,7 +15,15 @@ export function AuthForm({
   const router = useRouter();
   const [confirmationEmail, setConfirmationEmail] = useState('');
   const [mode, setMode] = useState<"login" | "register" | "recover">("login"),
-    [busy, setBusy] = useState(false);
+    [submitting, setBusy] = useState(false);
+  const [navigating, startNavigation] = useTransition();
+  const busy = submitting || navigating;
+  function openDashboard() {
+    startNavigation(() => {
+      router.replace("/dashboard");
+      router.refresh();
+    });
+  }
   const { message, notify: setMessage } = useNotice(mode);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -32,8 +41,7 @@ export function AuthForm({
           password,
         });
         if (error) throw error;
-        router.replace("/dashboard");
-        router.refresh();
+        openDashboard();
       } else if (mode === "register") {
         const { data, error } = await client.auth.signUp({
           email,
@@ -73,7 +81,7 @@ export function AuthForm({
             height="40"
             alt=""
           />
-          De<span>1</span>na
+          <b>De<span>1</span>na</b>
         </a>
         <div>
           <span className="eyebrow">HECHO PARA MOVERTE</span>
@@ -102,7 +110,11 @@ export function AuthForm({
                 ? "Recupera tu acceso"
                 : "Qué bueno verte por aquí"}
         </h2>
-        <p className="muted">Tu cuenta para moverte sin complicarte.</p>
+        {mode === "login" && configured ? (
+          <button type="button" className="auth-register" disabled={busy} onClick={() => { setMode("register"); setMessage(""); }}>
+            ¿Primera vez aquí? <strong>Crear cuenta</strong>
+          </button>
+        ) : <p className="muted">Tu cuenta para moverte sin complicarte.</p>}
         {!configured ? (
           <div className="notice" role="status">
             Estamos preparando la conexión del servicio. El acceso aún no está
@@ -113,11 +125,12 @@ export function AuthForm({
             ¡Registro exitoso! Te enviamos un enlace a <strong>{confirmationEmail}</strong>. Ábrelo para confirmar tu cuenta y luego inicia sesión. Revisa también la carpeta de spam.
           </div>
         ) : (
-          <form onSubmit={submit}>
+          <form onSubmit={submit} aria-busy={busy}>
               <label>
                 Correo electrónico
                 <input
                   name="email"
+                  disabled={busy}
                   type="email"
                   required
                   maxLength={120}
@@ -125,10 +138,15 @@ export function AuthForm({
                 />
               </label>
             {mode !== "recover" && (
-              <label>
-                Contraseña
+              <div>
+                <div className="auth-password-heading">
+                  <label htmlFor="auth-password">Contraseña</label>
+                  {mode === "login" && <button type="button" disabled={busy} onClick={() => { setMode("recover"); setMessage(""); }}>Olvidé mi contraseña</button>}
+                </div>
                 <input
+                  id="auth-password"
                   name="password"
+                  disabled={busy}
                   type="password"
                   required
                   minLength={8}
@@ -139,47 +157,30 @@ export function AuthForm({
                       : "current-password"
                   }
                 />
-              </label>
+              </div>
             )}
             <div className="auth-actions">
             <button className="primary" disabled={busy} aria-busy={busy}>
               {busy
-                ? <><span className="auth-submit-spinner" aria-hidden="true"/><span className="sr-only">{mode==='login'?'Iniciando sesión':'Procesando solicitud'}</span></>
+                ? <><span className="auth-submit-spinner" aria-hidden="true"/><span>{mode==='login'?'Iniciando sesión':'Procesando solicitud'}</span></>
                 : <>{mode === "register"
                     ? "Crear cuenta"
                     : mode === "recover"
                       ? "Enviar instrucciones"
                       : "Iniciar sesión"}{" "}↗</>}
             </button>
-            {mode === "login" && <PasskeyLogin disabled={busy} onBusyChange={setBusy} />}
+            {mode === "login" && <PasskeyLogin disabled={busy} onBusyChange={setBusy} onAuthenticated={openDashboard} />}
             </div>
           </form>
         )}
         <Toast message={message} />
-          <>
-            <button
-              className="text"
-              onClick={() => {
-                setMode(mode === "login" ? "register" : "login");
-                setConfirmationEmail('');
-                setMessage("");
-              }}
-            >
-              {mode === "login"
-                ? "¿Primera vez? Crea tu cuenta"
-                : "Volver a iniciar sesión"}
-            </button>
-            <button
-              className="text"
-              onClick={() => {
-                setMode("recover");
-                setConfirmationEmail('');
-                setMessage("");
-              }}
-            >
-              Olvidé mi contraseña
-            </button>
-          </>
+        {mode !== "login" && (
+          <button className="text" disabled={busy} onClick={() => {
+            setMode("login");
+            setConfirmationEmail('');
+            setMessage("");
+          }}>Volver a iniciar sesión</button>
+        )}
         <p className="legal-links">{mode === "register" ? "Al crear tu cuenta aceptas nuestra " : ""}<a href="/privacidad">Política de privacidad</a></p>
       </section>
     </div>
