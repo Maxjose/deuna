@@ -2,10 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { PwaRegistration } from "@/components/pwa-registration";
-import { AppUpdate } from "@/components/app-update";
-import { LaunchScreen } from "@/components/launch-screen";
-import { HapticFeedback } from "@/components/haptic-feedback";
-import { InstallGate } from "@/components/install-gate";
+import { AppEntry } from "@/components/app-entry";
 const manrope = localFont({ src: "./fonts/manrope-latin.woff2", weight: "200 800", display: "swap", variable: "--font-brand" });
 export const metadata: Metadata = {
   title: "De1na · Movilidad sin complicaciones",
@@ -23,8 +20,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
   themeColor: "#122033",
 };
@@ -37,8 +32,7 @@ export default function RootLayout({
     <html lang="es" className={manrope.variable}>
       <body>
         <PwaRegistration />
-        <HapticFeedback />
-        <LaunchScreen><InstallGate><AppUpdate />{children}</InstallGate></LaunchScreen>
+        <AppEntry>{children}</AppEntry>
       </body>
     </html>
   );

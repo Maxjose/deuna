@@ -80,7 +80,12 @@ test("usuario sin sesi?n: acceso p?blico y rutas protegidas", async () => {
     assert.equal(new URL(callback.headers.get('location')).pathname, '/reset-password');
     const landing = await fetch('http://127.0.0.1:3187/', { redirect: 'manual' });
     assert.equal(landing.status, 200);
-    assert.doesNotMatch(await landing.text(), /NEXT_REDIRECT/);
+    const landingHtml = await landing.text();
+    assert.match(landingHtml, /Tu viaje en moto/);
+    assert.match(landingHtml, /href="\/login"/);
+    assert.match(landingHtml, /Google Play/);
+    assert.match(landingHtml, /Instalar app web en iPhone/);
+    assert.doesNotMatch(landingHtml, /NEXT_REDIRECT|Preparando De1na|Abriendo De1na/);
     for (const path of ["/dashboard"]) {
       const r = await fetch("http://127.0.0.1:3187" + path, {
         redirect: "manual",

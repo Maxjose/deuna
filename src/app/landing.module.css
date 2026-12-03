@@ -1,0 +1,147 @@
+.landing {
+  min-height: 100dvh;
+  padding: calc(20px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-left), env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 50% 35%, #263f49, transparent 60%), var(--ink);
+  color: white;
+  user-select: text;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1040px;
+  margin: auto;
+}
+
+.wordmark {
+  font-size: 1.65rem;
+  font-weight: 850;
+  letter-spacing: -.055em;
+}
+
+.wordmark span,
+.hero h1 span {
+  color: var(--lime);
+}
+
+.login,
+.play,
+.ios summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 10px 18px;
+  border: 1px solid #8191a0;
+  border-radius: var(--radius-pill);
+  color: inherit;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.hero {
+  max-width: 760px;
+  margin: auto;
+  padding-top: clamp(44px, 10vh, 110px);
+  text-align: center;
+}
+
+.icon {
+  display: block;
+  margin: 0 auto 22px;
+  border-radius: 24px;
+  box-shadow: 0 16px 36px #0004;
+}
+
+.location {
+  margin: 0 0 10px;
+  color: #c9dccf;
+  font-weight: 750;
+}
+
+.hero h1 {
+  margin: 0;
+  font-size: clamp(2.5rem, 8vw, 5.75rem);
+  line-height: 1;
+  letter-spacing: -.065em;
+}
+
+.description {
+  max-width: 390px;
+  margin: 20px auto 28px;
+  color: #d4dfe8;
+  font-size: 1.05rem;
+}
+
+.install {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 520px;
+  margin: auto;
+}
+
+.play {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: var(--ink);
+}
+
+.ios summary {
+  cursor: pointer;
+}
+
+.ios summary::-webkit-details-marker {
+  display: none;
+}
+
+.ios summary::after {
+  content: "+";
+  margin-left: 10px;
+}
+
+.ios[open] summary::after {
+  content: "−";
+}
+
+.ios[open] {
+  flex-basis: 100%;
+}
+
+.ios[open] summary {
+  width: fit-content;
+  margin: auto;
+}
+
+.ios p {
+  margin: 12px 0 0;
+  padding: 16px;
+  border: 1px solid #8191a0;
+  border-radius: var(--radius);
+  color: #d4dfe8;
+  text-align: left;
+}
+
+.beta {
+  width: 100%;
+  padding: 8px;
+  color: #d4dfe8;
+  text-underline-offset: 4px;
+}
+
+.landing :focus-visible {
+  outline: 2px solid white;
+  outline-offset: 4px;
+}
+
+@media (max-width: 440px) {
+  .install {
+    flex-direction: column;
+    align-items: stretch;
+    max-width: 320px;
+  }
+}
