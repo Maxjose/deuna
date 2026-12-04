@@ -9,7 +9,7 @@ import { binanceReady, bs, bsAmount, pagoMovilReady, rateValue, type PaymentMeth
 import { Toast, useNotice } from "./toast";
 import { usd, type FareQuote, type VehicleType } from "@/lib/fare";
 import {
-  type Place, localPlaces, mergeSearchPlaces, pickupCatalogRadius, placeDistanceMeters,
+  type Place, hasExactPlaceName, localPlaces, mergeSearchPlaces, pickupReferenceRadius, placeDistanceMeters,
   placeSearchUrl, resolveGpsPickup, reversePointLabel, searchCenter,
 } from "@/lib/journey";
 import { decodeCatalogPlaces } from "@/lib/catalog";
@@ -179,7 +179,7 @@ export function RideRequest({
     setResults([]);
     try {
       let catalog:Place[]=[],external:Place[]=[];
-      const publish=()=>{if(version===searchVersion.current)setResults(mergeSearchPlaces(catalog,external,center));};
+      const publish=()=>{if(version===searchVersion.current)setResults(mergeSearchPlaces(catalog,external,center,query));};
       const center=searchCenter(origin.point);
       const sources=await Promise.allSettled([
         browserClient().rpc('catalog_search',{search_query:query,center_lat:center.lat,center_lng:center.lng}).abortSignal(controller.signal).then(({data,error})=>{
@@ -192,16 +192,17 @@ export function RideRequest({
             try{
               const endpoint=placeSearchUrl(geocodingUrl,query,center,radius);
               const response=await fetch(endpoint,{signal:controller.signal});if(!response.ok)throw Error();
-              external=mergeSearchPlaces(external,localPlaces(await response.json(),center),center);succeeded=true;publish();
-              const found=mergeSearchPlaces(catalog,external,center);
-              if(!radius||found.filter(place=>place.point&&placeDistanceMeters(place.point,center)<=radius*1000).length>=6)break;
+              external=mergeSearchPlaces(external,localPlaces(await response.json(),center,query),center,query);succeeded=true;publish();
+              const found=mergeSearchPlaces(catalog,external,center,query);
+              if (!radius || (hasExactPlaceName(found, query) &&
+                found.filter(place => place.point && placeDistanceMeters(place.point, center) <= radius * 1000).length >= 6)) break;
             }catch{if(controller.signal.aborted)break;}
           }
           if(!succeeded)throw Error();
         })()
       ]);
       if (version !== searchVersion.current) return;
-      const places=mergeSearchPlaces(catalog,external,center);
+      const places=mergeSearchPlaces(catalog,external,center,query);
       if(sources.every(source=>source.status==='rejected'))throw Error();
       if(!places.length&&sources.some(source=>source.status==='rejected'))throw Error();
       if (!places.length && active === 'destination' && !controller.signal.aborted) {
@@ -252,7 +253,7 @@ export function RideRequest({
             const { data, error } = await browserClient().rpc("catalog_nearby", {
               center_lat: point.lat,
               center_lng: point.lng,
-              radius_m: pickupCatalogRadius,
+              radius_m: pickupReferenceRadius,
             }).abortSignal(signal);
             if (error) throw error;
             return decodeCatalogPlaces(data);

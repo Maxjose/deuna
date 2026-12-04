@@ -5,7 +5,33 @@ export function nearbyReferencePlaces(catalog:Place[],external:Place[],point:Map
  const nearby=(place:Place)=>!!place.point&&placeDistanceMeters(place.point,point)<=3000;
  return mergeSearchPlaces(catalog.filter(nearby),external.filter(nearby),point).slice(0,5);
 }
-export function mergeSearchPlaces(catalog:Place[],external:Place[],center:MapPoint|null=null) {
+function normalizePlaceName(text: string) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+function placeNameRank(label: string, normalizedQuery: string) {
+  if (!normalizedQuery) return 0;
+  const name = normalizePlaceName(label.split(",")[0]);
+  if (name === normalizedQuery) return 0;
+  if (name.startsWith(normalizedQuery)) return 1;
+  if (name.includes(normalizedQuery)) return 2;
+  return 3;
+}
+
+export function hasExactPlaceName(places: Place[], query: string) {
+  const normalized = normalizePlaceName(query);
+  return !!normalized && places.some(place => placeNameRank(place.label, normalized) === 0);
+}
+
+function sortSearchPlaces(places: Place[], center: MapPoint | null, query: string) {
+  const normalized = normalizePlaceName(query);
+  const focus = center && validPoint(center) ? center : null;
+  return places.sort((a, b) => placeNameRank(a.label, normalized) - placeNameRank(b.label, normalized)
+    || (focus ? placeDistanceMeters(a.point!, focus) - placeDistanceMeters(b.point!, focus) : 0));
+}
+
+export function mergeSearchPlaces(catalog: Place[], external: Place[], center: MapPoint | null = null, query = "") {
   const merged:Place[]=[];
   const key=(label:string)=>label.split(',')[0].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
   for(const place of [...catalog,...external]){
@@ -14,8 +40,7 @@ export function mergeSearchPlaces(catalog:Place[],external:Place[],center:MapPoi
       Math.hypot((existing.point.lat-place.point!.lat)*111320,(existing.point.lng-place.point!.lng)*111320*Math.cos(place.point!.lat*Math.PI/180))<100))continue;
     merged.push(place);
   }
-  if(center&&validPoint(center))merged.sort((a,b)=>placeDistanceMeters(a.point!,center)-placeDistanceMeters(b.point!,center));
-  return merged.slice(0,8);
+  return sortSearchPlaces(merged, center, query).slice(0, 8);
 }
 export function validPoint(p: MapPoint) {
   return (
@@ -101,7 +126,7 @@ export function placeSearchUrl(base: string, query: string, point: MapPoint | nu
   url.searchParams.set('limit', '12');
   return url;
 }
-export function localPlaces(body: unknown, point: MapPoint | null) {
+export function localPlaces(body: unknown, point: MapPoint | null, query = "") {
   const features = (body as { features?: unknown[] })?.features;
   if (!Array.isArray(features)) return [];
   const center = searchCenter(point);
@@ -111,8 +136,7 @@ export function localPlaces(body: unknown, point: MapPoint | null) {
     if (typeof props.state === 'string' && !props.state.toLowerCase().includes('zulia')) return [];
     return decodePlaces({ features: [feature] }).filter(place => place.point && inRegion(place.point));
   });
-  const distance = (p: MapPoint) => (p.lat-center.lat)**2 + ((p.lng-center.lng)*Math.cos(center.lat*Math.PI/180))**2;
-  return places.sort((a,b) => distance(a.point!) - distance(b.point!)).slice(0,6);
+  return sortSearchPlaces(places, center, query).slice(0, 6);
 }
 
 export function selectedPointLabel(body:unknown,point:MapPoint){
@@ -120,7 +144,10 @@ export function selectedPointLabel(body:unknown,point:MapPoint){
  return nearest?`Cerca de ${nearest.label}`.slice(0,110):'';
 }
 
-export const pickupCatalogRadius = 60;
+const pickupCatalogRadius = 60;
+export const pickupReferenceRadius = 3000;
+const localityRadiusKm = 8;
+const localityLayers = ["locality", "district", "city"];
 
 export function pickupCoordinatesLabel(point: MapPoint) {
   return `GPS: ${point.lat.toFixed(5)}°, ${point.lng.toFixed(5)}°`;
@@ -132,16 +159,52 @@ export function pickupDisplayLabel(stored: string) {
   return point ? pickupCoordinatesLabel(point) : "Punto de encuentro sin dirección";
 }
 
-export async function reversePointLabel(point: MapPoint, base: string, signal: AbortSignal) {
+function nearbyLocalityLabel(body: unknown, point: MapPoint) {
+  const features = (body as { features?: unknown[] })?.features;
+  if (!Array.isArray(features)) return "";
+  const localities: Place[] = [], landmarks: Place[] = [];
+  for (const feature of features.slice(0, 5)) {
+    if (!feature || typeof feature !== "object" || !("properties" in feature)) continue;
+    const props = feature.properties as Record<string, unknown> | undefined;
+    if (typeof props?.name !== "string" || !props.name.trim()) continue;
+    if (typeof props.countrycode === "string" && props.countrycode.toUpperCase() !== "VE") continue;
+    if (typeof props.state === "string" && !normalizePlaceName(props.state).includes("zulia")) continue;
+    const type = typeof props.type === "string" ? props.type : "";
+    const osmType = typeof props.osm_value === "string" ? props.osm_value : "";
+    if (["country", "state", "county"].includes(type)) continue;
+    const [place] = decodePlaces({ features: [{ ...feature, properties: { name: props.name, state: props.state } }] });
+    if (!place?.point || placeDistanceMeters(place.point, point) > localityRadiusKm * 1000) continue;
+    const isLocality = localityLayers.includes(type) ||
+      (props.osm_key === "place" && ["suburb", "neighbourhood", "hamlet", "village", "town", "city", "locality"].includes(osmType));
+    (isLocality ? localities : landmarks).push(place);
+  }
+  const [closest] = sortSearchPlaces(localities.length ? localities : landmarks, point, "");
+  return closest ? `Cerca de ${closest.label}`.slice(0, 110) : "";
+}
+
+export async function reversePointLabel(
+  point: MapPoint,
+  base: string,
+  signal: AbortSignal,
+  mode: "address" | "locality" = "address",
+) {
   const url = new URL(base);
   url.pathname = url.pathname.replace(/(?:\/api|\/reverse)?\/$|(?:\/api|\/reverse)$/, "") + "/reverse";
   url.searchParams.delete("q");
-  for (const [key, value] of Object.entries({ lat: point.lat, lon: point.lng, lang: "es", radius: 0.75, limit: 1 })) {
+  const approximate = mode === "locality";
+  for (const [key, value] of Object.entries({
+    lat: point.lat, lon: point.lng, radius: approximate ? localityRadiusKm : 0.75, limit: approximate ? 5 : 1,
+  })) {
     url.searchParams.set(key, String(value));
+  }
+  if (approximate) {
+    url.searchParams.delete("layer");
+    for (const layer of localityLayers) url.searchParams.append("layer", layer);
   }
   const response = await fetch(url, { signal });
   if (!response.ok) throw Error("No se pudo consultar la dirección.");
-  return selectedPointLabel(await response.json(), point);
+  const body = await response.json();
+  return approximate ? nearbyLocalityLabel(body, point) : selectedPointLabel(body, point);
 }
 
 export async function resolveGpsPickup(
@@ -158,5 +221,11 @@ export async function resolveGpsPickup(
   }
   const address = await reversePointLabel(point, geocodingUrl, AbortSignal.any([signal, AbortSignal.timeout(4000)])).catch(() => "");
   signal.throwIfAborted();
-  return { label: address || pickupCoordinatesLabel(point), point };
+  if (address) return { label: address, point };
+  const locality = await reversePointLabel(point, geocodingUrl, AbortSignal.any([signal, AbortSignal.timeout(3000)]), "locality").catch(() => "");
+  signal.throwIfAborted();
+  const landmark = closest?.point && placeDistanceMeters(closest.point, point) <= pickupReferenceRadius
+    ? `Cerca de ${closest.label}`.slice(0, 110)
+    : "";
+  return { label: locality || landmark || pickupCoordinatesLabel(point), point };
 }

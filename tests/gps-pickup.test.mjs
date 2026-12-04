@@ -61,3 +61,34 @@ test('conductor: los viajes antiguos muestran coordenadas y conservan las refere
   assert.equal(pickupDisplayLabel('Mi ubicación actual'), 'Punto de encuentro sin dirección');
   assert.equal(pickupDisplayLabel('Entrada principal · (11.08000, -71.60000)'), 'Entrada principal');
 });
+
+test('GPS: si no hay dirección a 750 m, muestra la localidad del mapa más cercana sin mover el punto', async (t) => {
+  const feature = (name, lat, properties = {}) => ({
+    properties: { name, state: 'Zulia', countrycode: 'VE', ...properties },
+    geometry: { coordinates: [gps.lng, lat] },
+  });
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    const radius = Number(url.searchParams.get('radius'));
+    if (radius === 0.75) return Response.json({ features: [feature('Fuera del radio preciso', 11.09)] });
+    assert.equal(radius, 8);
+    assert.equal(url.searchParams.get('limit'), '5');
+    assert.deepEqual(url.searchParams.getAll('layer'), ['locality', 'district', 'city']);
+    return Response.json({ features: [
+      feature('Sitio muy lejano', 11.22, { type: 'locality' }),
+      feature('Santa Cruz de Mara', 11.12, { osm_key: 'place', osm_value: 'town' }),
+      feature('Comercio cercano', 11.088, { type: 'house' }),
+      feature('Nueva Lucha', 11.10, { osm_key: 'place', osm_value: 'hamlet' }),
+    ] });
+  });
+  const pickup = await resolveGpsPickup(gps, async () => [], provider, activeSignal());
+  assert.deepEqual(pickup, { label: 'Cerca de Nueva Lucha, Zulia', point: gps });
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('GPS: sin localidad del mapa usa una referencia del catálogo dentro de 3 km', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ features: [] }));
+  const pickup = await resolveGpsPickup(gps, async () => [
+    { label: 'Cruce a Tamare', point: { lat: 11.10, lng: gps.lng } },
+  ], provider, activeSignal());
+  assert.deepEqual(pickup, { label: 'Cerca de Cruce a Tamare', point: gps });
+});

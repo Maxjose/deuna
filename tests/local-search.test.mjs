@@ -37,3 +37,29 @@ test('mezcla por cercanía antes de limitar, aunque el catálogo tenga ocho resu
  assert.equal(merged.length,8);assert.equal(merged[0],close);
  assert.ok(placeDistanceMeters(close.point,center)<200);
 });
+
+test('buscar Nueva Lucha prioriza el nombre principal antes de recortar resultados', () => {
+  const center = { lat: 11.087, lng: -71.603 };
+  const feature = (name, lat, city) => ({
+    properties: { name, city, state: 'Zulia', countrycode: 'VE' },
+    geometry: { coordinates: [center.lng, lat] },
+  });
+  const businesses = ['Inversiones Samanta', 'Dulce Analí', 'Farmacia', 'Panadería', 'Ferretería', 'Mercado', 'Taller'];
+  const body = { features: [
+    ...businesses.map((name, i) => feature(name, center.lat + i / 10000, 'Nueva Lucha')),
+    feature('Comunidad Nueva Lucha', 11.09),
+    feature('Nueva Lucha Norte', 11.10),
+    feature('Nueva Lucha', 11.11),
+  ] };
+  const query = '  NUEVA lúcha  ';
+  const external = localPlaces(body, center, query);
+  assert.deepEqual(external.slice(0, 3).map(p => p.label), [
+    'Nueva Lucha, Zulia', 'Nueva Lucha Norte, Zulia', 'Comunidad Nueva Lucha, Zulia',
+  ]);
+
+  const catalog = [{ label: 'Tienda local, Nueva Lucha, Zulia', point: center }];
+  const merged = mergeSearchPlaces(catalog, external, center, query);
+  assert.equal(merged[0].label, 'Nueva Lucha, Zulia');
+  assert.equal(merged[3].label, 'Tienda local, Nueva Lucha, Zulia');
+  assert.equal(mergeSearchPlaces(catalog, external, center)[0], catalog[0]);
+});
