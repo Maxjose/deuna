@@ -45,7 +45,7 @@ import { PlacesCatalog } from "./places-catalog";
 import { disconnectPushDevice } from "@/lib/push-device";
 import { Toast, useNotice } from "./toast";
 import { closeOnBackdrop } from "@/lib/dialog";
-import { parseStoredPlace } from "@/lib/journey";
+import { parseStoredPlace, pickupDisplayLabel } from "@/lib/journey";
 import { CommissionSettings, FareSettings } from "./fare-settings";
 import { PlanPayments, SubscriptionSettings } from "./subscription-admin";
 import { DriverAvailability, AvailabilitySettings, CancelLimitSettings } from "./driver-availability";
@@ -502,7 +502,7 @@ export function Dashboard({
             <i>●</i>
             <span>
               <small>PUNTO DE ENCUENTRO</small>
-              {parseStoredPlace(t.origin).label}
+              {pickupDisplayLabel(t.origin)}
             </span>
           </div>
           <div>
@@ -981,7 +981,7 @@ export function Dashboard({
       <dialog ref={acceptDialog} className="action-sheet" aria-labelledby="accept-title" onClose={()=>setAcceptTrip(null)} onCancel={e=>{if(busy)e.preventDefault();}}>
         <div className="sheet-handle"/>
         <h2 id="accept-title">¿Aceptar este viaje?</h2>
-        {acceptTrip&&<><p><strong>Punto de encuentro:</strong> {parseStoredPlace(acceptTrip.origin).label}</p><p><strong>Destino:</strong> {parseStoredPlace(acceptTrip.destination).label}</p>{acceptTrip.fare_cents!=null&&<p><strong>{usd(acceptTrip.fare_cents)}</strong></p>}<TripPaymentNote trip={acceptTrip} viewer="driver" /></>}
+        {acceptTrip&&<><p><strong>Punto de encuentro:</strong> {pickupDisplayLabel(acceptTrip.origin)}</p><p><strong>Destino:</strong> {parseStoredPlace(acceptTrip.destination).label}</p>{acceptTrip.fare_cents!=null&&<p><strong>{usd(acceptTrip.fare_cents)}</strong></p>}<TripPaymentNote trip={acceptTrip} viewer="driver" /></>}
         <button className="primary" disabled={busy||offline} onClick={async()=>{if(acceptTrip){const accepted=await act('accept',{id:acceptTrip.id});if(accepted)acceptDialog.current?.close();}}}>{busy?'Aceptando…':'Sí, aceptar viaje'}</button>
         <button className="secondary" disabled={busy} onClick={()=>acceptDialog.current?.close()}>Volver a solicitudes</button>
         <Toast message={message}/>

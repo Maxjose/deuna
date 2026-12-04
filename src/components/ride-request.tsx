@@ -8,15 +8,19 @@ import type { Favorite } from './favorite-places';
 import { binanceReady, bs, bsAmount, pagoMovilReady, rateValue, type PaymentMethod, type PaymentSettings } from '@/lib/payments';
 import { Toast, useNotice } from "./toast";
 import { usd, type FareQuote, type VehicleType } from "@/lib/fare";
-import { type Place, placeDistanceMeters, placeSearchUrl, localPlaces, mergeSearchPlaces, searchCenter } from "@/lib/journey";
+import {
+  type Place, localPlaces, mergeSearchPlaces, pickupCatalogRadius, placeDistanceMeters,
+  placeSearchUrl, resolveGpsPickup, reversePointLabel, searchCenter,
+} from "@/lib/journey";
 import { decodeCatalogPlaces } from "@/lib/catalog";
 import { browserClient } from "@/lib/supabase/client";
-import {selectedPointLabel} from '@/lib/journey';
 import type {MapPoint} from '@/lib/destination';
 const JourneyMap = dynamic(() => import("./journey-map"), {
   ssr: false,
   loading: () => <div className="journey-map-placeholder">Abriendo mapa…</div>,
 });
+const geocodingUrl = process.env.NEXT_PUBLIC_GEOCODING_URL || "https://photon.komoot.io/api/";
+
 type Step = "home" | "search" | "choose" | "payment" | "confirm";
 export function RideRequest({
   enabled,
@@ -78,6 +82,7 @@ export function RideRequest({
   const dialog = useRef<HTMLDialogElement>(null),
     quickHome = useRef(false),
     locationVersion = useRef(0),
+    locationController = useRef<AbortController | null>(null),
     searchController = useRef<AbortController | null>(null),
     searchVersion = useRef(0);
   const update = active === "origin" ? setOrigin : setDestination;
@@ -94,7 +99,7 @@ export function RideRequest({
     const back = morphBack.current; morphBack.current = null;
     if (back && step === "home") requestAnimationFrame(() => { const entry = entryRef.current; if (entry) morphSearch(document.body, back, "close", entry); });
   }, [step]);
-  useEffect(() => () => { searchController.current?.abort(); locationVersion.current++; }, []);
+  useEffect(() => () => { searchController.current?.abort(); locationController.current?.abort(); locationVersion.current++; }, []);
   const stepRef = useRef(step), backRef = useRef<() => void>(() => {});
   useEffect(() => {
     stepRef.current = step;
@@ -117,8 +122,8 @@ export function RideRequest({
   }
   function back() {
     searchVersion.current++;searchController.current?.abort();setLoading(false);
-    locationVersion.current++;
-    setLocating(false);
+    quickHome.current = false;
+    cancelLocation();
     setMessage("");
     if (step === "search") { const header = dialog.current?.querySelector(".journey-search-header"); if (header) morphBack.current = header.getBoundingClientRect(); }
     setStep(
@@ -129,7 +134,8 @@ export function RideRequest({
   function edit(kind: "origin" | "destination") {
     setMapCompact(false);
     setMapReferences(previous=>({...previous,[kind]:false}));
-    if (kind === "origin") { locationVersion.current++; setLocating(false); }
+    quickHome.current = false;
+    if (kind === "origin") cancelLocation();
     searchVersion.current++;
     searchController.current?.abort();
     setLoading(false);
@@ -184,7 +190,7 @@ export function RideRequest({
           for(const radius of [5,20,80,undefined]){
             if(controller.signal.aborted||version!==searchVersion.current)break;
             try{
-              const endpoint=placeSearchUrl(process.env.NEXT_PUBLIC_GEOCODING_URL||"https://photon.komoot.io/api/",query,center,radius);
+              const endpoint=placeSearchUrl(geocodingUrl,query,center,radius);
               const response=await fetch(endpoint,{signal:controller.signal});if(!response.ok)throw Error();
               external=mergeSearchPlaces(external,localPlaces(await response.json(),center),center);succeeded=true;publish();
               const found=mergeSearchPlaces(catalog,external,center);
@@ -219,8 +225,17 @@ export function RideRequest({
       if (version === searchVersion.current) setLoading(false);
     }
   }
+  function cancelLocation() {
+    locationVersion.current++;
+    locationController.current?.abort();
+    setLocating(false);
+  }
+
   function locate(goHome = false) {
     const version = ++locationVersion.current;
+    locationController.current?.abort();
+    const controller = new AbortController();
+    locationController.current = controller;
     if (!navigator.geolocation) {
       setMessage("Puedes elegir tu punto de encuentro en el mapa.");
       setActive("origin");
@@ -229,17 +244,41 @@ export function RideRequest({
     setLocating(true);
     setMessage("");
     navigator.geolocation.getCurrentPosition(
-      (p) => {
+      async ({ coords }) => {
         if (version !== locationVersion.current) return;
-        setOrigin({ label: "Mi ubicación actual", point: { lat: p.coords.latitude, lng: p.coords.longitude } });
-        setLocating(false);
-        if(goHome) {
-          if(home && p.coords.latitude===home.latitude && p.coords.longitude===home.longitude){setMessage('El punto de encuentro y el destino deben ser diferentes.');return;}
-          setStep('choose');
+        const point = { lat: coords.latitude, lng: coords.longitude };
+        try {
+          const pickup = await resolveGpsPickup(point, async (signal) => {
+            const { data, error } = await browserClient().rpc("catalog_nearby", {
+              center_lat: point.lat,
+              center_lng: point.lng,
+              radius_m: pickupCatalogRadius,
+            }).abortSignal(signal);
+            if (error) throw error;
+            return decodeCatalogPlaces(data);
+          }, geocodingUrl, controller.signal);
+          if (version !== locationVersion.current) return;
+          setOrigin(pickup);
+          setMapReferences(previous => ({ ...previous, origin: false }));
+          setQuote(null);
+          setRouteReady(false);
+          if (goHome && quickHome.current && home) {
+            quickHome.current = false;
+            if (point.lat === home.latitude && point.lng === home.longitude) {
+              setMessage("El punto de encuentro y el destino deben ser diferentes.");
+              return;
+            }
+            setStep("choose");
+          }
+        } catch {
+          if (!controller.signal.aborted) setMessage("No pudimos preparar tu ubicación. Elige el punto en el mapa.");
+        } finally {
+          if (version === locationVersion.current) setLocating(false);
         }
       },
       () => {
         if (version !== locationVersion.current) return;
+        quickHome.current = false;
         setLocating(false);
         setMessage("No pudimos obtener tu ubicación. Escribe el punto de encuentro o selecciónalo en el mapa.");
       },
@@ -247,14 +286,15 @@ export function RideRequest({
     );
   }
   useEffect(() => {
-    if (step === "search" && !origin.point) { const goHome=quickHome.current;quickHome.current=false;locate(goHome); }
+    if (step === "search" && !origin.point) locate(quickHome.current);
   }, [step]);
   function selectPlace(place:Place,kind:'origin'|'destination'=active){
     if(!place.point||!place.label.trim())return;
     searchVersion.current++;searchController.current?.abort();
     if(typingTimer.current)clearTimeout(typingTimer.current);
     if(missingTimer.current)clearTimeout(missingTimer.current);
-    if(kind==='origin'){locationVersion.current++;setLocating(false);}
+    quickHome.current = false;
+    if (kind === 'origin') cancelLocation();
     (kind==='origin'?setOrigin:setDestination)(place);
     setMapReferences(previous=>({...previous,[kind]:false}));
     setResults([]);setLoading(false);setMapVisible(true);setMapCompact(false);
@@ -265,20 +305,23 @@ export function RideRequest({
     const version=++searchVersion.current;
     searchController.current?.abort();
     const controller=new AbortController();searchController.current=controller;
-    if(kind==='origin'){locationVersion.current++;setLocating(false);}
+    quickHome.current = false;
+    if (kind === 'origin') cancelLocation();
+    const location = locationVersion.current;
+    const isCurrent = () => version === searchVersion.current &&
+      (kind !== 'origin' || location === locationVersion.current);
     setResults([]);setMapReferences(previous=>({...previous,[kind]:true}));setPlace({label:'',point});setLoading(true);setQuote(null);setRouteReady(false);
     const timer=setTimeout(()=>controller.abort(),6000);
     try{
-      const url=new URL('https://photon.komoot.io/reverse');url.search=new URLSearchParams({lat:String(point.lat),lon:String(point.lng),lang:'es',radius:'0.75',limit:'1'}).toString();
-      const response=await fetch(url,{signal:controller.signal});if(!response.ok)throw Error();
-      const label=selectedPointLabel(await response.json(),point);
-      if(version!==searchVersion.current)return;
+      const label = await reversePointLabel(point, geocodingUrl, controller.signal);
+      if (!isCurrent()) return;
       setPlace({label,point});
       if(!label)setMessage('Escribe una referencia para este punto del mapa.');
-    }catch{if(version===searchVersion.current)setMessage('No reconocimos la dirección. Escribe una referencia sin mover el punto.');}
+    }catch{if(isCurrent())setMessage('No reconocimos la dirección. Escribe una referencia sin mover el punto.');}
     finally{clearTimeout(timer);if(version===searchVersion.current)setLoading(false);}
   }
   function next() {
+    if (locating) return;
     if(!origin.label.trim()||!destination.label.trim()){
       setActive(!origin.label.trim()?'origin':'destination');setMapVisible(true);setMapCompact(false);
       setMessage('Escribe una referencia para el punto de encuentro y el destino.');return;
@@ -447,8 +490,8 @@ export function RideRequest({
 
               </div>
               <div className="journey-bottom-action">
-                <button className="primary" onClick={next} disabled={loading}>
-                  Continuar
+                <button className="primary" onClick={next} disabled={loading || locating}>
+                  {locating ? "Ubicando punto de encuentro…" : "Continuar"}
                   <AppIcon name="arrow" />
                 </button>
               </div>

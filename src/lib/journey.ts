@@ -119,3 +119,44 @@ export function selectedPointLabel(body:unknown,point:MapPoint){
  const nearest=decodePlaces(body).find(place=>place.point&&Math.hypot((place.point.lat-point.lat)*111320,(place.point.lng-point.lng)*111320*Math.cos(point.lat*Math.PI/180))<=750);
  return nearest?`Cerca de ${nearest.label}`.slice(0,110):'';
 }
+
+export const pickupCatalogRadius = 60;
+
+export function pickupCoordinatesLabel(point: MapPoint) {
+  return `GPS: ${point.lat.toFixed(5)}°, ${point.lng.toFixed(5)}°`;
+}
+
+export function pickupDisplayLabel(stored: string) {
+  const { label, point } = parseStoredPlace(stored);
+  if (label.trim().toLowerCase() !== "mi ubicación actual") return label;
+  return point ? pickupCoordinatesLabel(point) : "Punto de encuentro sin dirección";
+}
+
+export async function reversePointLabel(point: MapPoint, base: string, signal: AbortSignal) {
+  const url = new URL(base);
+  url.pathname = url.pathname.replace(/(?:\/api|\/reverse)?\/$|(?:\/api|\/reverse)$/, "") + "/reverse";
+  url.searchParams.delete("q");
+  for (const [key, value] of Object.entries({ lat: point.lat, lon: point.lng, lang: "es", radius: 0.75, limit: 1 })) {
+    url.searchParams.set(key, String(value));
+  }
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw Error("No se pudo consultar la dirección.");
+  return selectedPointLabel(await response.json(), point);
+}
+
+export async function resolveGpsPickup(
+  point: MapPoint,
+  nearbyCatalog: (signal: AbortSignal) => Promise<Place[]>,
+  geocodingUrl: string,
+  signal: AbortSignal,
+): Promise<Place> {
+  const catalog = await nearbyCatalog(AbortSignal.any([signal, AbortSignal.timeout(1000)])).catch(() => []);
+  signal.throwIfAborted();
+  const closest = mergeSearchPlaces(catalog, [], point)[0];
+  if (closest?.point && placeDistanceMeters(closest.point, point) <= pickupCatalogRadius) {
+    return { label: `Cerca de ${closest.label}`.slice(0, 110), point };
+  }
+  const address = await reversePointLabel(point, geocodingUrl, AbortSignal.any([signal, AbortSignal.timeout(4000)])).catch(() => "");
+  signal.throwIfAborted();
+  return { label: address || pickupCoordinatesLabel(point), point };
+}
