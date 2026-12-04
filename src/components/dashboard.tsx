@@ -1,4 +1,5 @@
 "use client";
+import { LegalLinks } from "./legal-links";
 import { SignInReveal } from "./sign-in-reveal";
 import { HomeSkeleton } from "./home-skeleton";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -713,6 +714,7 @@ export function Dashboard({
               <div className="account-menu">
                 {[["info","Tu información","account"],["security","Seguridad","key"],...(role==="passenger"?[["wallet",balance.amount_cents>0?`Mi saldo · pendiente ${usd(balance.amount_cents)}`:wallet?`Mi saldo · ${usd(wallet.balance_cents)}`:"Mi saldo","wallet"],["favorites","Lugares favoritos","places"],["payment-data","Mis datos de pago móvil","payments"]]:role==="driver"?[["vehicle","Mi vehículo",profile?.vehicle_type==="car"?"car":"moto"],["documents","Documentos","history"],["payout","Mis cuentas","payments"]]:[]),["support","Ayuda y soporte","support"],["preferences","Configuración","settings"]].filter(([section])=>section!=="wallet"||walletAvailable).map(([section,title,icon])=><button key={section} className="secondary account-menu-item" onClick={()=>openSection(section)}><AppIcon name={icon}/><span>{title}</span><AppIcon name="arrow"/></button>)}
               </div>
+              <LegalLinks />
               <button className="secondary signout" onClick={openSignOut}>Cerrar sesión</button>
               </>}
               {accountSection==="info"&&
@@ -733,7 +735,7 @@ export function Dashboard({
                 <button className="primary" disabled={busy || offline || !draftName.trim()}>{busy ? "Guardando…" : "Guardar datos"}</button>
               </form>}
               {accountSection==="support"&&<Support userId={userId} role={role}/>}
-              {accountSection==="security"&&<><ChangePassword /><PasskeySecurity /><DeleteAccount /><p className="muted legal-links"><a href="/privacidad">Política de privacidad</a></p></>}
+              {accountSection==="security"&&<><ChangePassword /><PasskeySecurity /><DeleteAccount /><LegalLinks /></>}
               {accountSection==="payout"&&role==="driver"&&<DriverPayout />}
               {accountSection==="vehicle"&&role==="driver"&&<DriverVehicle />}
               {accountSection==="documents"&&role==="driver"&&<DriverDocuments driverId={userId}/>}

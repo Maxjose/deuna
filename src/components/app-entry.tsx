@@ -24,7 +24,7 @@ export function AppEntry({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("hashchange", redirectRecovery);
   }, [pathname]);
 
-  if (pathname === "/") return children;
+  if (["/", "/privacidad", "/terminos"].includes(pathname)) return children;
 
   return (
     <>

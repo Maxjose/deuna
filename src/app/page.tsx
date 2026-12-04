@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { LegalLinks } from "@/components/legal-links";
 import { AppIcon } from "@/components/app-icon";
 import { APK_URL } from "@/lib/app-update";
 import styles from "./landing.module.css";
@@ -59,6 +60,7 @@ export default function Home() {
           <a className={styles.beta} href={APK_URL}>Descargar beta para Android</a>
         </section>
       </main>
+      <footer className={styles.legal}><LegalLinks /></footer>
     </div>
   );
 }

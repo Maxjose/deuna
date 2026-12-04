@@ -21,3 +21,22 @@
 .auth-form .auth-actions .primary[aria-busy="true"] { display: inline-flex; align-items: center; justify-content: center; gap: 9px; cursor: progress; }
 .auth-form .auth-submit-spinner { display: inline-block; width: 20px; height: 20px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .auth-form .auth-submit-spinner { animation: none; } }
+
+.auth-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.auth-form .auth-consent input[type="checkbox"] {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+}
+.auth-form .auth-consent label { display: inline; margin: 0; font: inherit; }
+.auth-consent a { color: var(--lime-text); text-decoration: underline; text-underline-offset: 2px; }

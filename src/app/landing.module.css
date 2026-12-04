@@ -222,3 +222,6 @@
     max-width: 320px;
   }
 }
+
+.legal { padding: 8px 16px 28px; }
+.landing .legal a { color: #d4dfe8; }

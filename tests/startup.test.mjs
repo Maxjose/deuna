@@ -73,6 +73,21 @@ test("usuario sin sesi?n: acceso p?blico y rutas protegidas", async () => {
       assert.equal(bytes.readUInt32BE(20), dimension);
     }
 
+    for (const [path, title, other] of [
+      ["/terminos", "Términos y condiciones", "/privacidad"],
+      ["/privacidad", "Política de privacidad", "/terminos"],
+    ]) {
+      const response = await fetch("http://127.0.0.1:3187" + path, {
+        redirect: "manual",
+        headers: { "user-agent": "Mozilla/5.0 (Linux; Android 14) SamsungBrowser/26.0" },
+      });
+      assert.equal(response.status, 200, path);
+      const body = await response.text();
+      assert.ok(body.includes(`<h1>${title}</h1>`), path);
+      assert.ok(body.includes(`href="${other}"`), path);
+      assert.doesNotMatch(body, /NEXT_REDIRECT|Preparando De1na|Abriendo De1na/, path);
+    }
+
     const recovery = await fetch('http://127.0.0.1:3187/reset-password', { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) SamsungBrowser/26.0' } });
     assert.equal(recovery.status, 200);
     assert.doesNotMatch(await recovery.text(), /NEXT_REDIRECT/);
@@ -84,6 +99,8 @@ test("usuario sin sesi?n: acceso p?blico y rutas protegidas", async () => {
     assert.match(landingHtml, /Tu viaje en moto/);
     assert.match(landingHtml, /href="\/login"/);
     assert.match(landingHtml, /Google Play/);
+    assert.ok(landingHtml.includes('href="/terminos"'));
+    assert.ok(landingHtml.includes('href="/privacidad"'));
     assert.match(landingHtml, /Instalar app web en iPhone/);
     assert.doesNotMatch(landingHtml, /NEXT_REDIRECT|Preparando De1na|Abriendo De1na/);
     for (const path of ["/dashboard"]) {

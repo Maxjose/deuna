@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { browserClient } from "@/lib/supabase/client";
 import { sendRecoveryEmail } from "@/lib/supabase/recovery";
 import { markSignIn } from "./sign-in-reveal";
+import { LegalLinks } from "./legal-links";
 import { PasskeyLogin } from "./passkey-login";
 import { Toast, useNotice } from "./toast";
 import { authErrorMessage } from "@/lib/auth-error";
@@ -30,9 +31,13 @@ export function AuthForm({
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
+    const f = new FormData(e.currentTarget);
+    if (mode === "register" && f.get("acceptLegal") !== "yes") {
+      setMessage("Para crear tu cuenta, acepta los Términos y condiciones y la Política de privacidad.");
+      return;
+    }
     setBusy(true);
     setMessage("");
-    const f = new FormData(e.currentTarget);
     try {
       const client = browserClient(),
         email = String(f.get("email") || ""),
@@ -157,6 +162,17 @@ export function AuthForm({
                 />
               </div>
             )}
+            {mode === "register" && (
+              <div className="auth-consent">
+                <input id="accept-legal" type="checkbox" name="acceptLegal" value="yes" required disabled={busy} aria-labelledby="accept-legal-text" />
+                <span id="accept-legal-text">
+                  <label htmlFor="accept-legal">Acepto los</label>{" "}
+                  <a href="/terminos" target="_blank" rel="noopener noreferrer">Términos y condiciones</a>
+                  {" y la "}
+                  <a href="/privacidad" target="_blank" rel="noopener noreferrer">Política de privacidad</a>.
+                </span>
+              </div>
+            )}
             <div className="auth-actions">
             <button className="primary" disabled={busy} aria-busy={busy}>
               {busy
@@ -184,7 +200,7 @@ export function AuthForm({
             setMessage("");
           }}>Volver a iniciar sesión</button>
         )}
-        <p className="legal-links">{mode === "register" ? "Al crear tu cuenta aceptas nuestra " : ""}<a href="/privacidad">Política de privacidad</a></p>
+        {(mode !== "register" || confirmationEmail || !configured) && <LegalLinks />}
       </section>
     </div>
   );

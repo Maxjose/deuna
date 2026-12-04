@@ -2977,7 +2977,7 @@ body:has(.admin-shell[data-admin-theme='dark']) { background: #0e1722; }
 .legal-page a { color: var(--lime-text); font-weight: 600; }
 .legal-action { margin: 20px 0; display: grid; gap: 10px; }
 .legal-action a.primary { display: inline-flex; justify-content: center; text-decoration: none; color: #122033; }
-.legal-links { text-align: center; font-size: 13px; margin: 12px 0 0; }
+.legal-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; text-align: center; font-size: 13px; margin: 12px 0 0; }
 .legal-links a { color: var(--muted); }
 .delete-account { display: grid; gap: 10px; }
 
