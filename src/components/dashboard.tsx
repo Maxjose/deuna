@@ -1,4 +1,6 @@
 "use client";
+import { SignInReveal } from "./sign-in-reveal";
+import { HomeSkeleton } from "./home-skeleton";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { browserClient } from "@/lib/supabase/client";
 import {loadReputation,loadTripContact,type TripContact} from "@/lib/participant-data";
@@ -566,6 +568,7 @@ export function Dashboard({
         (page === "home" && role === "passenger" ? "ride-screen " : "") + (page === "home" && role === "driver" ? "driver-home " : "") + (currentTrip && page !== "home" ? "has-trip-card" : "")
       }
     >
+      <SignInReveal />
       <TripSound userId={userId} trips={trips} driver={role==="driver"&&!!profile?.available} />
       <aside className="sidebar">
         <a className="brand" href="/dashboard">
@@ -654,8 +657,8 @@ export function Dashboard({
         <section className={"content" + (role === "admin" ? ` admin-page-${page}` : "")} key={page} aria-busy={busy}>
           {page === "home" && role === "passenger" && (
             <>
-              <span className={"page-context " + (serviceOpen ? "is-open" : "")}>{settings && <i />}{settings ? serviceLabel : "\u00a0"}</span>
-              <h1 className="home-greeting">{displayName ? `Hola, ${displayName.split(" ")[0]}.` : "Hola."}</h1>
+              <span className={"page-context " + (serviceOpen ? "is-open" : "")}>{settings && <i />}{settings ? serviceLabel : <span className="sk sk-line home-context-placeholder" aria-hidden="true" />}</span>
+              <h1 className="home-greeting">{!profile ? <span className="sk sk-amount" aria-hidden="true" /> : displayName ? `Hola, ${displayName.split(" ")[0]}.` : "Hola."}</h1>
               {walletAvailable && balance.amount_cents > 0 && (
                 <button type="button" className="balance-alert" onClick={() => { openSection("wallet"); window.scrollTo({ top: 0, behavior: "instant" }); }}>
                   <span className="balance-alert-icon" aria-hidden="true">!</span>
@@ -673,7 +676,7 @@ export function Dashboard({
           {page === "history" ? <div className="history-title-row"><h1>{pageTitle}</h1><button type="button" className={"history-calendar" + (historyDate ? " is-active" : "")} aria-label={historyDate ? `Filtrando por ${dayTitle(historyDate)}. Cambiar fecha` : "Buscar viajes por fecha"} onClick={() => { dateDialog.current?.showModal(); dateDialog.current?.focus({ preventScroll: true }); }}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button></div> : <h1>{pageTitle}</h1>}
           {page === "history" && historyDate && <button type="button" className="history-date-chip" onClick={() => setHistoryDate("")}>{dayTitle(historyDate)} <span aria-hidden="true">✕</span><span className="sr-only">Quitar filtro de fecha</span></button>}
           </>}
-          {!profile ? (
+          {!profile ? page === "home" ? <HomeSkeleton /> : (
             <div
               className="skeleton-group"
               role="status"

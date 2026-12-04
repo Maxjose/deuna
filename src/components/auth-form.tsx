@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { browserClient } from "@/lib/supabase/client";
 import { sendRecoveryEmail } from "@/lib/supabase/recovery";
+import { markSignIn } from "./sign-in-reveal";
 import { PasskeyLogin } from "./passkey-login";
 import { Toast, useNotice } from "./toast";
 import { authErrorMessage } from "@/lib/auth-error";
@@ -19,6 +20,7 @@ export function AuthForm({
   const [navigating, startNavigation] = useTransition();
   const busy = submitting || navigating;
   function openDashboard() {
+    markSignIn();
     startNavigation(() => {
       router.replace("/dashboard");
       router.refresh();
@@ -110,11 +112,7 @@ export function AuthForm({
                 ? "Recupera tu acceso"
                 : "Qué bueno verte por aquí"}
         </h2>
-        {mode === "login" && configured ? (
-          <button type="button" className="auth-register" disabled={busy} onClick={() => { setMode("register"); setMessage(""); }}>
-            ¿Primera vez aquí? <strong>Crear cuenta</strong>
-          </button>
-        ) : <p className="muted">Tu cuenta para moverte sin complicarte.</p>}
+        {(mode !== "login" || !configured) && <p className="muted">Tu cuenta para moverte sin complicarte.</p>}
         {!configured ? (
           <div className="notice" role="status">
             Estamos preparando la conexión del servicio. El acceso aún no está
@@ -171,6 +169,11 @@ export function AuthForm({
             </button>
             {mode === "login" && <PasskeyLogin disabled={busy} onBusyChange={setBusy} onAuthenticated={openDashboard} />}
             </div>
+            {mode === "login" && (
+              <button type="button" className="auth-register" disabled={busy} onClick={() => { setMode("register"); setMessage(""); }}>
+                ¿Primera vez aquí? <strong>Crear cuenta</strong>
+              </button>
+            )}
           </form>
         )}
         <Toast message={message} />
