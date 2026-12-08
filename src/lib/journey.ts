@@ -1,5 +1,5 @@
 import type { MapPoint } from "./destination";
-export type Place = { label: string; point: MapPoint | null };
+export type Place = { label: string; point: MapPoint | null; matchedAssociation?: boolean };
 export function placeDistanceMeters(point:MapPoint,center:MapPoint){return Math.hypot((point.lat-center.lat)*111320,(point.lng-center.lng)*111320*Math.cos(center.lat*Math.PI/180));}
 export function nearbyReferencePlaces(catalog:Place[],external:Place[],point:MapPoint){
  const nearby=(place:Place)=>!!place.point&&placeDistanceMeters(place.point,point)<=3000;
@@ -21,13 +21,15 @@ function placeNameRank(label: string, normalizedQuery: string) {
 
 export function hasExactPlaceName(places: Place[], query: string) {
   const normalized = normalizePlaceName(query);
-  return !!normalized && places.some(place => placeNameRank(place.label, normalized) === 0);
+  return !!normalized && places.some(place => place.matchedAssociation || placeNameRank(place.label, normalized) === 0);
 }
 
 function sortSearchPlaces(places: Place[], center: MapPoint | null, query: string) {
   const normalized = normalizePlaceName(query);
   const focus = center && validPoint(center) ? center : null;
-  return places.sort((a, b) => placeNameRank(a.label, normalized) - placeNameRank(b.label, normalized)
+  const associationRank = (place: Place) => normalized && place.matchedAssociation ? -1 : 0;
+  return places.sort((a, b) => associationRank(a) - associationRank(b)
+    || placeNameRank(a.label, normalized) - placeNameRank(b.label, normalized)
     || (focus ? placeDistanceMeters(a.point!, focus) - placeDistanceMeters(b.point!, focus) : 0));
 }
 

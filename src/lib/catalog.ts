@@ -56,6 +56,6 @@ export function decodeCatalogPlaces(body: unknown) {
   if(!Array.isArray(body))return [];
   return body.slice(0,8).flatMap(row=>{
     if(!row||typeof row!=='object'||typeof row.name!=='string'||!row.name.trim()||typeof row.latitude!=='number'||typeof row.longitude!=='number'||!Number.isFinite(row.latitude)||!Number.isFinite(row.longitude)||Math.abs(row.latitude)>90||Math.abs(row.longitude)>180)return [];
-    return [{label:catalogPlaceLabel({name:row.name,address:typeof row.address==='string'?row.address:'',municipality:typeof row.municipality==='string'?row.municipality:''}),point:{lat:row.latitude,lng:row.longitude}}];
+    return [{label:catalogPlaceLabel({name:row.name,address:typeof row.address==='string'?row.address:'',municipality:typeof row.municipality==='string'?row.municipality:''}),point:{lat:row.latitude,lng:row.longitude},...(row.matched_association===true?{matchedAssociation:true}:{})}];
   });
 }

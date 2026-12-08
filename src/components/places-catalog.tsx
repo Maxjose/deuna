@@ -6,9 +6,62 @@ import { validateCatalogDocument, type CatalogPlace, type CatalogRecord } from '
 import { Toast, useNotice } from './toast';
 const JourneyMap=dynamic(()=>import('./journey-map'),{ssr:false});
 type MissingPlace={query_key:string;label:string;searches:number;users:number;last_seen:string};
+type MissingPlaceAction={type:'delete'|'associate';row:MissingPlace};
+type CatalogChoice=Pick<CatalogRecord,'id'|'name'|'address'|'municipality'|'active'|'source'|'external_id'>;
+
+function CatalogPicker({busy,selected,onSelect}:{busy:boolean;selected:CatalogChoice|null;onSelect:(place:CatalogChoice|null)=>void}) {
+ const [query,setQuery]=useState('');
+ const [filter,setFilter]=useState({query:'',page:0});
+ const [result,setResult]=useState<{items:CatalogChoice[];total:number}|null>(null);
+ const [error,setError]=useState(false);
+ const isLoading=!result&&!error;
+ useEffect(()=>{
+  const controller=new AbortController();
+  async function loadPlaces(){
+   try{
+    const {data,error}=await browserClient().rpc('catalog_admin',{action:'list',payload:filter}).abortSignal(controller.signal);
+    if(error)throw error;
+    if(!controller.signal.aborted)setResult(data);
+   }catch{if(!controller.signal.aborted)setError(true);}
+  }
+  void loadPlaces();
+  return ()=>controller.abort();
+ },[filter]);
+ function loadPage(query:string,page:number){
+  onSelect(null);setResult(null);setError(false);setFilter({query,page});
+ }
+ return <>
+  <form className="catalog-filter" onSubmit={e=>{e.preventDefault();loadPage(query.trim(),0);}}>
+   <label>Buscar en el catálogo<input value={query} maxLength={120} onChange={e=>setQuery(e.target.value)} placeholder="Nombre, alias o municipio" disabled={busy}/></label>
+   <button type="submit" className="secondary" disabled={busy}>Buscar</button>
+  </form>
+  {error?<p role="alert">No pudimos cargar el catálogo. Vuelve a pulsar Buscar.</p>:
+   isLoading?<p role="status">Cargando lugares…</p>:
+   !result?.items.length?<p>No se encontraron lugares.</p>:
+   <fieldset className="missing-place-options" disabled={busy}>
+    <legend>Elige un lugar</legend>
+    {result.items.map(place=><label key={place.id}>
+     <input type="radio" name="associated-place" checked={selected?.id===place.id} onChange={()=>onSelect(place)}/>
+     <span><strong>{place.name}</strong> <small>{place.active?'Activo':'Inactivo'}</small>
+      <small>{[place.address,place.municipality].filter(Boolean).join(', ')||`${place.source} / ${place.external_id}`}</small>
+     </span>
+    </label>)}
+   </fieldset>}
+  {result && result.total>25 && <div className="catalog-pages">
+   <button type="button" className="secondary" disabled={busy||filter.page===0} onClick={()=>loadPage(filter.query,filter.page-1)}>Anterior</button>
+   <span>Página {filter.page+1} de {Math.ceil(result.total/25)}</span>
+   <button type="button" className="secondary" disabled={busy||(filter.page+1)*25>=result.total} onClick={()=>loadPage(filter.query,filter.page+1)}>Siguiente</button>
+  </div>}
+ </>;
+}
+
 function MissingPlaces({onRegister}:{onRegister:(name:string)=>void}) {
  const [rows,setRows]=useState<MissingPlace[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
- const version=useRef(0);
+ const [action,setAction]=useState<MissingPlaceAction|null>(null);
+ const [place,setPlace]=useState<CatalogChoice|null>(null);
+ const [busy,setBusy]=useState(false),[actionError,setActionError]=useState('');
+ const version=useRef(0),dialog=useRef<HTMLDialogElement>(null),heading=useRef<HTMLHeadingElement>(null);
+ const {message,notify}=useNotice('missing-places');
  const load=useCallback(async()=>{
   const request=++version.current;setLoading(true);setError('');
   const {data,error}=await browserClient().rpc('missing_places',{action:'list'});
@@ -17,15 +70,62 @@ function MissingPlaces({onRegister}:{onRegister:(name:string)=>void}) {
   setLoading(false);
  },[]);
  useEffect(()=>{void load();return()=>{version.current++;};},[load]);
- return <section className="trip-card"><h2>Búsquedas sin resultados</h2>
+ useEffect(()=>{if(action&&dialog.current&&!dialog.current.open)dialog.current.showModal();},[action]);
+ function openAction(type:MissingPlaceAction['type'],row:MissingPlace){
+  setPlace(null);setActionError('');setAction({type,row});
+ }
+ async function saveAction(){
+  if(!action||busy||(action.type==='associate'&&!place))return;
+  setBusy(true);setActionError('');
+  try{
+   const {error}=await browserClient().rpc('manage_missing_place',{
+    action:action.type,search_key:action.row.query_key,target_place_id:place?.id??null,
+   });
+   if(error){
+    setActionError(['P0002','23505'].includes(error.code)?error.message:'No pudimos guardar el cambio. Inténtalo de nuevo.');
+    return;
+   }
+   dialog.current?.close();
+   setRows(current=>current.filter(row=>row.query_key!==action.row.query_key));
+   heading.current?.focus();
+   notify(action.type==='delete'?'Búsqueda borrada.':'Búsqueda asociada al lugar.');
+   void load();
+  }catch{setActionError('No pudimos guardar el cambio. Inténtalo de nuevo.');}
+  finally{setBusy(false);}
+ }
+ return <section className="trip-card"><h2 ref={heading} tabIndex={-1}>Búsquedas sin resultados</h2>
   <p className="muted">Top 100 de destinos buscados sin resultados. Se excluyen nombres y alias ya registrados, incluidos lugares inactivos. Los reintentos en menos de un minuto no suman.</p>
   <button type="button" className="secondary" disabled={loading} onClick={()=>void load()}>Actualizar listado</button>
   {error?<p role="alert">{error}</p>:loading?<p role="status">Cargando búsquedas…</p>:!rows.length?<p>No hay búsquedas pendientes.</p>:
    <ol>{rows.map(row=><li key={row.query_key} className="catalog-item"><strong>{row.label}</strong>
     <p>{row.searches} búsquedas · {row.users} usuarios distintos</p>
     <p className="muted">Última búsqueda: {new Date(row.last_seen).toLocaleString('es-VE')}</p>
-    <button type="button" className="secondary" onClick={()=>onRegister(row.label)}>Registrar lugar</button>
+    <div className="missing-search-actions">
+     <button type="button" className="secondary" onClick={()=>onRegister(row.label)}>Registrar lugar</button>
+     <button type="button" className="secondary" onClick={()=>openAction('associate',row)}>Asociar a un lugar</button>
+     <button type="button" className="secondary danger" onClick={()=>openAction('delete',row)}>Borrar</button>
+    </div>
    </li>)}</ol>}
+  <dialog ref={dialog} className="action-sheet missing-search-sheet" aria-labelledby="missing-search-action-title"
+   onClose={()=>setAction(null)} onCancel={e=>{if(busy)e.preventDefault();}}>
+   {action&&<>
+    <h2 id="missing-search-action-title">{action.type==='delete'?'Borrar búsqueda':'Asociar a un lugar'}</h2>
+    <p><strong>«{action.row.label}»</strong></p>
+    {action.type==='delete'?<p>Se borrará el conteo de esta búsqueda. Si alguien vuelve a hacerla y queda sin resultados, podrá aparecer otra vez.</p>:
+     <><CatalogPicker busy={busy} selected={place} onSelect={setPlace}/>
+      {place&&!place.active&&<p className="muted">El lugar aparecerá en las búsquedas cuando se active.</p>}
+     </>}
+    {actionError&&<p role="alert">{actionError}</p>}
+    <div className="missing-search-actions">
+     <button type="button" className="secondary" disabled={busy} onClick={()=>dialog.current?.close()}>Cancelar</button>
+     <button type="button" className={action.type==='delete'?'secondary danger':'primary'}
+      disabled={busy||(action.type==='associate'&&!place)} onClick={()=>void saveAction()}>
+      {busy?'Guardando…':action.type==='delete'?'Borrar búsqueda':'Guardar asociación'}
+     </button>
+    </div>
+   </>}
+  </dialog>
+  <Toast message={message}/>
  </section>;
 }
 

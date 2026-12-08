@@ -148,6 +148,17 @@ textarea,
 .catalog-item > small { font-size: 12px; color: var(--muted); }
 .catalog-item-actions { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
 .catalog-item-actions .secondary { width: auto; min-height: 42px; padding: 8px 18px; }
+.missing-search-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.missing-search-actions > button { width: auto; margin: 0; }
+.missing-search-sheet { max-height: 90dvh; overflow: auto; padding-top: 24px; }
+.missing-search-sheet h2, .missing-search-sheet p { overflow-wrap: anywhere; }
+.missing-search-sheet .missing-search-actions > button { flex: 1 1 auto; margin: 0; }
+.missing-place-options { min-width: 0; max-height: min(34dvh, 360px); overflow: auto; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.missing-place-options label { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 0; cursor: pointer; }
+.missing-place-options label + label { border-top: 1px solid var(--line); }
+.missing-place-options input { width: auto; margin: 3px 0 0; flex: none; }
+.missing-place-options span { overflow-wrap: anywhere; }
+.missing-place-options small:last-child { display: block; color: var(--muted); }
 .catalog-pages { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 20px; font-size: 12px; }
 .catalog-back { text-align: left; }
 .admin-records { min-width: 0; }
